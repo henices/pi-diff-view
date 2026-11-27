@@ -1,0 +1,7 @@
+node_modules/
+.venv/
+__pycache__/
+
+# Generated preview images; keep only the curated README image.
+preview/*.png
+!preview/readme-diff.png

@@ -1,0 +1,39 @@
+name: Bug report
+description: Report a rendering or /diff viewer problem
+title: "[Bug] "
+labels: [bug]
+body:
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction
+      description: Provide the smallest steps, tool output, or Git state that reproduces the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected and actual behavior
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Pi and Node.js versions, OS, terminal, and terminal color mode.
+    validations:
+      required: true
+  - type: input
+    id: theme
+    attributes:
+      label: Pi theme
+  - type: textarea
+    id: file-details
+    attributes:
+      label: File details
+      description: For /diff issues, mention whether the file is tracked, renamed, binary, large, or contains unusual path characters.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant output or screenshots
+      description: Remove credentials and private source before attaching output.
