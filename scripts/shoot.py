@@ -147,7 +147,10 @@ def shoot(repo: Path, out_dir: Path, cols: int, rows: int) -> int:
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=True)
         try:
-            page = browser.new_page(viewport={"width": cols * 15 + 28, "height": rows * 19 + 28})
+            page = browser.new_page(
+                viewport={"width": cols * 15 + 28, "height": rows * 19 + 28},
+                device_scale_factor=2,
+            )
             for name, data in captures:
                 page.set_content('<html><body><div id="preview"><div id="terminal"></div></div></body></html>')
                 page.add_style_tag(path=str(XTERM / "css" / "xterm.css"))
@@ -184,7 +187,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("repo", nargs="?", type=Path, default=DEFAULT_DEMO, help="working tree to inspect (default: demo repo)")
     parser.add_argument("-o", "--out", type=Path, default=ROOT / "preview", help="output directory for PNGs")
-    parser.add_argument("--cols", type=int, default=110, help="terminal columns")
+    parser.add_argument("--cols", type=int, default=115, help="terminal columns")
     parser.add_argument("--rows", type=int, default=32, help="terminal rows")
     args = parser.parse_args()
 
