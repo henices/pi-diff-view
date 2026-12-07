@@ -78,15 +78,27 @@ function context(overrides: Record<string, unknown> = {}) {
 	};
 }
 
+/** Runs the extension factory the way Pi does for a TUI session: registers, then emits session_start. */
+async function startTuiSession(options: { registerToolRenderer?: (fn: any) => void; on?: (name: string, handler: any) => void } = {}): Promise<void> {
+	let start: ((event: any, ctx: any) => Promise<void>) | undefined;
+	await extension({
+		registerToolRenderer: options.registerToolRenderer ?? (() => {}),
+		registerCommand() {},
+		on(name: string, handler: any) {
+			if (name === "session_start") start = handler;
+			options.on?.(name, handler);
+		},
+	} as any);
+	await start(undefined, { mode: "tui" });
+}
+
 async function getRenderer(name: string, next?: () => any): Promise<any> {
 	let resolver: any;
-	await extension({
+	await startTuiSession({
 		registerToolRenderer(fn: any) {
 			resolver = fn;
 		},
-		registerCommand() {},
-		on() {},
-	} as any);
+	});
 	return resolver(name, next ?? (() => {
 		throw new Error("the base edit/write renderer should not be needed");
 	}));
@@ -591,23 +603,104 @@ test("ANSI unified rendering stays within narrow widths, including CJK", async (
 });
 
 test("keeps Shiki across session switches and disposes it on quit", async () => {
-	let shutdown: ((event: { reason: string }) => Promise<void>) | undefined;
+	const handlers: Record<string, (event: any, ctx: any) => Promise<void>> = {};
 	await extension({
 		registerToolRenderer() {},
 		registerCommand() {},
-		on(name: string, handler: (event: { reason: string }) => Promise<void>) {
-			if (name === "session_shutdown") shutdown = handler;
+		on(name: string, handler: (event: any, ctx: any) => Promise<void>) {
+			handlers[name] = handler;
 		},
 	} as any);
-	assert.ok(shutdown);
+	const shutdown = (reason: string) => handlers.session_shutdown({ reason });
+	const start = (mode: string) => handlers.session_start(undefined, { mode });
+	await start("tui");
 	const highlight = highlighterFor("demo.ts", theme)!;
 	for (const reason of ["new", "resume", "fork"]) {
-		await shutdown({ reason });
+		await shutdown(reason);
 		assert.equal(highlight("const n = 1;").length, 1, `highlighter survives ${reason}`);
+		await start("tui");
 	}
-	await shutdown({ reason: "quit" });
+	await shutdown("quit");
 	assert.throws(() => highlight("const n = 1;"), /not initialized/);
+	await start("tui"); // a later TUI session loads a fresh highlighter
+	assert.equal(highlighterFor("demo.ts", theme)!("const n = 1;").length, 1);
 	await getRenderer("edit");
+});
+
+test("loads Shiki only for TUI sessions, so headless children skip the ~0.7 s startup cost", async () => {
+	const { disposeSyntaxHighlighter } = await import("../syntax.ts");
+	await disposeSyntaxHighlighter();
+	const handlers: Record<string, (event: any, ctx: any) => Promise<void>> = {};
+	await extension({
+		registerToolRenderer() {},
+		registerCommand() {},
+		on(name: string, handler: (event: any, ctx: any) => Promise<void>) {
+			handlers[name] = handler;
+		},
+	} as any);
+	const uninitialized = () => assert.throws(() => highlighterFor("demo.ts", theme)!("const n = 1;"), /not initialized/);
+	uninitialized(); // the factory itself does not load Shiki
+	for (const mode of ["print", "json", "rpc"]) {
+		await handlers.session_start(undefined, { mode });
+		uninitialized();
+	}
+	await handlers.session_start(undefined, { mode: "tui" });
+	assert.equal(highlighterFor("demo.ts", theme)!("const n = 1;").length, 1);
+});
+
+test("renders plain diff without throwing during /reload before session_start reloads Shiki, then highlights once ready", async () => {
+	const handlers: Record<string, (event: any, ctx: any) => Promise<void>> = {};
+	let resolveRenderer: ((toolName: string, next: () => undefined) => any) | undefined;
+	await extension({
+		registerToolRenderer(fn: any) {
+			resolveRenderer = fn;
+		},
+		registerCommand() {},
+		on(name: string, handler: (event: any, ctx: any) => Promise<void>) {
+			handlers[name] = handler;
+		},
+	} as any);
+	await handlers.session_shutdown({ reason: "reload" }, {});
+	const renderer = resolveRenderer!("edit", () => undefined);
+	const component = renderer.renderResult(
+		{ details: { diff: " 1 const answer = 42;\n+2 const next = 43;" } },
+		{ expanded: true, isPartial: false },
+		theme,
+		context({ args: { path: "demo.ts" } }),
+	);
+	const beforeReady = component.render(60);
+	const contextBefore = beforeReady.find((line: string) => stripTerminalSequences(line).includes("const answer = 42;"));
+	assert.ok(contextBefore, "unhighlighted frame must still render the context line");
+	assert.ok(!contextBefore.includes("\x1b[38;"), "unhighlighted context line must not carry Shiki SGR");
+	await handlers.session_start({ reason: "reload" }, { mode: "tui" });
+	const afterReady = component.render(60);
+	assert.notDeepEqual(afterReady, beforeReady, "post-session_start frame must not reuse unhighlighted cache");
+	const contextAfter = afterReady.find((line: string) => stripTerminalSequences(line).includes("const answer = 42;"));
+	assert.ok(contextAfter?.includes("\x1b[38;"), "post-session_start context line must be syntax-highlighted");
+});
+
+test("PI_DIFF_VIEW_DEBUG: \"0\" and empty are off, any other value logs the registration line", async () => {
+	const prev = process.env.PI_DIFF_VIEW_DEBUG;
+	const lines: string[] = [];
+	const orig = console.error;
+	console.error = (...args: unknown[]) => { lines.push(args.map(String).join(" ")); };
+	try {
+		const load = () => extension({ registerToolRenderer() {}, registerCommand() {}, on() {} } as any);
+		for (const value of ["0", ""]) {
+			lines.length = 0;
+			process.env.PI_DIFF_VIEW_DEBUG = value;
+			await load();
+			assert.deepEqual(lines, [], `DEBUG=${JSON.stringify(value)} must stay silent`);
+		}
+		lines.length = 0;
+		process.env.PI_DIFF_VIEW_DEBUG = "1";
+		await load();
+		assert.deepEqual(lines, ["[pi-diff-view] registered: edit/write unified diff renderer"]);
+	} finally {
+		console.error = orig;
+		if (prev === undefined) delete process.env.PI_DIFF_VIEW_DEBUG;
+		else process.env.PI_DIFF_VIEW_DEBUG = prev;
+	}
 });
 
 test("a dispose that races a load does not strand a half-initialized highlighter", async () => {

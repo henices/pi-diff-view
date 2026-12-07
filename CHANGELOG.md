@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. Version headings follow Pi's package changelog convention so Pi can show relevant entries after an update.
 
+## [0.2.0] - 2026-12-07
+
+### Fixed
+
+- Loaded Shiki only when a TUI session starts (or when `/diff` is opened). Headless sessions (`pi -p`, `--mode json`, such as subagent children) and RPC sessions no longer pay the ~0.7 s startup and ~85 MiB it costs; if a diff renders before Shiki finishes loading (for example during `/reload` or non-TUI HTML export), it degrades cleanly to an unhighlighted diff without caching or throwing.
+- `/diff` no longer hides a text file as "binary file" when its added or removed lines merely mention git's `Binary files ... differ` marker; the marker must stand on its own line with no hunks, as in a real binary diff.
+
 ## [0.1.0] - 2026-11-27
 
 ### Added

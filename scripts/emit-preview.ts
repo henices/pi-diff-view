@@ -33,13 +33,18 @@ const theme = new Theme(colors as any, colors as any, "truecolor", {
 (globalThis as any)[Symbol.for("@earendil-works/pi-coding-agent:theme")] = theme;
 
 let resolver: any;
+let sessionStart: ((event: undefined, ctx: { mode: string }) => Promise<void>) | undefined;
 await extension({
 	registerToolRenderer(fn: any) {
 		resolver = fn;
 	},
 	registerCommand() {},
-	on() {},
+	on(name: string, handler: any) {
+		if (name === "session_start") sessionStart = handler;
+	},
 } as any);
+// Shiki loads on session_start of a TUI session (index.ts); the preview is such a session.
+await sessionStart(undefined, { mode: "tui" });
 
 function rendererFor(name: string): any {
 	return resolver(name, () => {

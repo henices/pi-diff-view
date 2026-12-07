@@ -19,6 +19,13 @@ const EXEC_OPTIONS = { timeout: 15000, maxBuffer: 64 * 1024 * 1024 };
 const GIT_ENV = { ...process.env, LC_ALL: "C", GIT_LITERAL_PATHSPECS: "1" };
 /** Context matches the edit tool's diffs (4 lines); the viewer folds on demand instead. */
 const DIFF_ARGS = ["--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", "--unified=4"] as const;
+/**
+ * Git's binary-file marker stands on its own line; every hunk body line carries a ' ', '-', '+' or '\\'
+ * prefix, so source, docs or tests that merely mention "Binary files ... differ" must not match.
+ */
+function isBinaryDiff(unified: string): boolean {
+	return /^Binary files .+ differ$/m.test(unified) && !/^@@ /m.test(unified);
+}
 
 export interface ViewerFile {
 	path: string;
@@ -250,7 +257,7 @@ async function untrackedDetail(path: string): Promise<FileDetail> {
 
 async function workingTreeDetail(root: string, path: string): Promise<FileDetail> {
 	const unified = await git(root, ["diff", ...DIFF_ARGS, "HEAD", "--", path]);
-	if (unified.includes("Binary files")) return { display: "", note: "binary file", content: async () => null };
+	if (isBinaryDiff(unified)) return { display: "", note: "binary file", content: async () => null };
 	const display = unifiedToDisplay(unified);
 	return {
 		display,
@@ -291,7 +298,7 @@ export async function commitFiles(root: string, sha: string): Promise<ViewerFile
 
 async function commitFileDetail(root: string, sha: string, path: string): Promise<FileDetail> {
 	const unified = await git(root, ["diff-tree", "--root", "-p", ...DIFF_ARGS, "--no-commit-id", sha, "--", path]);
-	if (unified.includes("Binary files")) return { display: "", note: "binary file", content: async () => null };
+	if (isBinaryDiff(unified)) return { display: "", note: "binary file", content: async () => null };
 	return {
 		display: unifiedToDisplay(unified),
 		note: unified ? undefined : "no textual diff (for example a merge commit)",

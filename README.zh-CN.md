@@ -58,10 +58,10 @@ Per-Turn 的整文件模式读取当前磁盘内容。如果后续轮次修改�
 
 ### 作为 Pi Git 包安装
 
-直接从 GitHub 安装 `v0.1.0` 版本：
+直接从 GitHub 安装 `v0.2.0` 版本：
 
 ```bash
-pi install git:github.com/henices/pi-diff-view@v0.1.0
+pi install git:github.com/henices/pi-diff-view@v0.2.0
 ```
 
 ### 从源码安装

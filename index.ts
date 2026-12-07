@@ -3,12 +3,11 @@ import { Container, MouseRegion, Text } from "@earendil-works/pi-tui";
 import { DiffComponent } from "./diff-component.ts";
 import { commitLog, hasHead, isGitRepo, repoRoot, workingTreeFiles } from "./git.ts";
 import { type DiffTheme, toolHeader, writeDiff } from "./render.ts";
-import { disposeSyntaxHighlighter, highlighterFor, initializeSyntaxHighlighter } from "./syntax.ts";
+import { disposeSyntaxHighlighter, highlighterFor, initializeSyntaxHighlighter, isSyntaxHighlighterReady } from "./syntax.ts";
 import { extractTurns } from "./turns.ts";
 import { DiffViewer, errorMessage } from "./viewer.ts";
 
 const COLLAPSED_LINES = { edit: 40, write: 10 };
-const DEBUG = !!process.env.PI_DIFF_VIEW_DEBUG;
 
 function outputText(result: any): string {
 	return (result.content ?? [])
@@ -35,14 +34,23 @@ function diffView(
 		maxLines: COLLAPSED_LINES[toolName],
 		theme,
 		highlight: highlighterFor(context.args?.path, theme),
+		highlightReady: isSyntaxHighlighterReady,
 		allAdditions: toolName === "write",
 		outputPad: context.outputPad,
 	});
 }
 
 export default async function (pi: ExtensionAPI) {
-	await initializeSyntaxHighlighter();
-	// /new, /resume and /fork re-run this factory; keeping the highlighter across them saves a full reload.
+	// Read per factory run, not at module load: pi re-invokes the factory per runtime, and tests can
+	// toggle it without re-importing the module. "" and "0" are off, as in pi-edit-guard.
+	const DEBUG = !!process.env.PI_DIFF_VIEW_DEBUG && process.env.PI_DIFF_VIEW_DEBUG !== "0";
+	// Loading Shiki (18 themes, 33 grammars) costs ~0.7 s and ~85 MiB, and only the TUI renders edit/write
+	// diffs. Headless sessions (print/json, including the `pi --mode json -p` children that
+	// pi-subagents-mini starts with extensions enabled) and RPC sessions therefore never load it.
+	// /new, /resume and /fork re-run this factory; the idempotent init keeps the highlighter across them.
+	pi.on("session_start", async (_event, ctx) => {
+		if (ctx.mode === "tui") await initializeSyntaxHighlighter();
+	});
 	pi.on("session_shutdown", async (event) => {
 		if (event.reason === "quit" || event.reason === "reload") await disposeSyntaxHighlighter();
 	});
@@ -106,6 +114,7 @@ export default async function (pi: ExtensionAPI) {
 				ctx.ui.notify("/diff requires interactive mode", "error");
 				return;
 			}
+			await initializeSyntaxHighlighter();
 			const cwd = ctx.sessionManager.getCwd();
 			let repo = false;
 			let root = cwd;

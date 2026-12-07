@@ -27,6 +27,8 @@ Run `/diff` in Pi's TUI and use `←`/`→` or `Tab` to switch between:
 - **Per Turn**: `edit` and `write` changes grouped by session turn. Changes made by other tools, such as `bash`, are not tracked.
 - **Commit Tree**: a working-copy entry followed by up to 500 commits.
 
+keyboard shortcuts (tig style):
+
 | Key | Action |
 | --- | --- |
 | `↑`/`↓`, `k`/`j` | Move the selection or cursor |
@@ -58,10 +60,10 @@ Per-Turn full-file mode reads the current disk contents. If a later turn modifie
 
 ### As a Pi Git package
 
-Install the `v0.1.0` release directly from GitHub:
+Install the `v0.2.0` release directly from GitHub:
 
 ```bash
-pi install git:github.com/henices/pi-diff-view@v0.1.0
+pi install git:github.com/henices/pi-diff-view@v0.2.0
 ```
 
 ### From a source checkout

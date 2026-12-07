@@ -575,6 +575,36 @@ test("git integration: untracked binary and oversized files are not rendered as 
 	}
 });
 
+test("git integration: text that merely mentions \"Binary files ... differ\" is not mistaken for a binary diff", async () => {
+	const root = mkdtempSync("/tmp/dv-git-binary-test-");
+	try {
+		execFileSync("git", ["init", "-q", "."], { cwd: root });
+		writeFileSync(`${root}/doc.md`, "# Notes\n");
+		writeFileSync(`${root}/blob.bin`, Buffer.from([0, 1, 2, 0]));
+		execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "add", "-A"], { cwd: root });
+		execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "initial"], { cwd: root });
+		const text = "# Notes\nBinary files a/doc.md and b/doc.md differ\nsee git docs\n";
+		writeFileSync(`${root}/doc.md`, text);
+		writeFileSync(`${root}/blob.bin`, Buffer.from([0, 9, 0]));
+		const working = new Map((await workingTreeFiles(root, true)).map((file) => [file.path, file]));
+		const doc = await working.get("doc.md")!.load!();
+		assert.equal(doc.note, undefined);
+		assert.match(doc.display, /Binary files a\/doc\.md and b\/doc\.md differ/);
+		assert.equal(await doc.content!(), text);
+		assert.equal((await working.get("blob.bin")!.load!()).note, "binary file");
+		execFileSync("git", ["add", "-A"], { cwd: root });
+		execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "second"], { cwd: root });
+		const sha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
+		const committed = new Map((await commitFiles(root, sha)).map((file) => [file.path, file]));
+		const committedDoc = await committed.get("doc.md")!.load!();
+		assert.equal(committedDoc.note, undefined);
+		assert.match(committedDoc.display, /Binary files a\/doc\.md and b\/doc\.md differ/);
+		assert.equal((await committed.get("blob.bin")!.load!()).note, "binary file");
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+});
+
 test("viewer invalidate rebuilds the cached summary", async () => {
 	const { viewer } = makeViewer();
 	viewer.handleInput("d");

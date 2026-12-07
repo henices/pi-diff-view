@@ -87,6 +87,10 @@ let highlighter: Highlighter | undefined;
 let initialization: Promise<Highlighter> | undefined;
 const cache = new Map<string, string[]>();
 
+export function isSyntaxHighlighterReady(): boolean {
+	return highlighter !== undefined;
+}
+
 export function initializeSyntaxHighlighter(): Promise<void> {
 	initialization ??= createHighlighter({ themes: SHIKI_THEMES, langs: LANGUAGES });
 	const pending = initialization;

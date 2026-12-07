@@ -13,7 +13,7 @@ import {
 import type { CommitEntry, FileDetail, ViewerFile } from "./git.ts";
 import { commitFiles, readFileMaybe } from "./git.ts";
 import { colorDiffRows, diffSummary, type DiffTheme, toolHeader } from "./render.ts";
-import { highlighterFor } from "./syntax.ts";
+import { highlighterFor, isSyntaxHighlighterReady } from "./syntax.ts";
 import type { TurnData } from "./turns.ts";
 
 /**
@@ -154,10 +154,12 @@ export class DiffViewer implements Component {
 			: this.renderList(this.stack[this.stack.length - 1]!, width, height);
 		while (lines.length < height) lines.push("");
 		const clipped = lines.slice(0, height).map((line) => truncateToWidth(line, width));
-		this.cachedWidth = width;
-		this.cachedHeight = this.options.tui.terminal.rows;
-		this.cachedVersion = this.version;
-		this.cachedLines = clipped;
+		if (!this.detail || !this.detail.lines || isSyntaxHighlighterReady()) {
+			this.cachedWidth = width;
+			this.cachedHeight = this.options.tui.terminal.rows;
+			this.cachedVersion = this.version;
+			this.cachedLines = clipped;
+		}
 		return clipped;
 	}
 
@@ -304,19 +306,22 @@ export class DiffViewer implements Component {
 		if (state.layout?.key === key) return state.layout;
 		const { contentWidth: inner } = detailMetrics(width);
 		const file = state.files[state.index]!;
+		const highlight = highlighterFor(file.path, this.options.theme);
+		const ready = !highlight || isSyntaxHighlighterReady();
 		const rows = colorDiffRows(
 			state.lines!.join("\n"),
 			this.options.theme,
 			inner,
-			highlighterFor(file.path, this.options.theme),
+			ready ? highlight : undefined,
 			state.resolved?.allAdditions,
 		);
 		const flat: Array<{ line: number; text: string }> = [];
 		rows.forEach((wrapped, line) => {
 			for (const text of wrapped) flat.push({ line, text });
 		});
-		state.layout = { key, flat };
-		return state.layout;
+		const layout = { key, flat };
+		if (ready) state.layout = layout;
+		return layout;
 	}
 
 	// ------------------------------------------------------------------ input

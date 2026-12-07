@@ -1,6 +1,6 @@
 {
   "name": "pi-diff-view",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Shiki-powered unified diffs with Pi-theme colors and contrast-safe full-width backgrounds",
   "type": "module",
   "license": "MIT",

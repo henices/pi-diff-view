@@ -7,6 +7,8 @@ interface DiffComponentOptions {
 	maxLines: number;
 	theme: DiffTheme;
 	highlight?: CodeHighlighter;
+	/** When false, render unhighlighted without caching so the next frame highlights once ready. */
+	highlightReady?: () => boolean;
 	/** All-additions view (`write`): use the neutral addition surface. */
 	allAdditions?: boolean;
 	outputPad: number;
@@ -32,18 +34,22 @@ export class DiffComponent implements Component {
 		const paddingX = Math.min(this.options.outputPad, Math.max(0, Math.floor((width - 1) / 2)));
 		const contentWidth = Math.max(1, width - paddingX * 2);
 		const margin = " ".repeat(paddingX);
-		const { diff, expanded, maxLines, theme, highlight, allAdditions } = this.options;
+		const { diff, expanded, maxLines, theme, highlight, highlightReady, allAdditions } = this.options;
+		const ready = !highlight || !highlightReady || highlightReady();
 		const rule = theme.fg("borderMuted", "─".repeat(contentWidth));
 		const overflow = diffOverflow(diff, expanded, maxLines);
-		const body = limitDiff(diff, expanded, maxLines, theme, contentWidth, highlight, allAdditions);
+		const body = limitDiff(diff, expanded, maxLines, theme, contentWidth, ready ? highlight : undefined, allAdditions);
 		// The hint floats on its own row below a blank one, so it never crowds the diff rows above it.
 		const footer = overflow ? ["", moreLinesNotice(overflow, theme)] : [];
-		this.cachedWidth = width;
-		this.cachedLines = [diffSummary(diff, theme), rule, body, ...footer, rule]
+		const lines = [diffSummary(diff, theme), rule, body, ...footer, rule]
 			.join("\n")
 			.split("\n")
 			.map((row) => (row ? margin + row : row));
-		return this.cachedLines;
+		if (ready) {
+			this.cachedWidth = width;
+			this.cachedLines = lines;
+		}
+		return lines;
 	}
 
 	invalidate(): void {
