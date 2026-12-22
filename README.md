@@ -60,10 +60,10 @@ Per-Turn full-file mode reads the current disk contents. If a later turn modifie
 
 ### As a Pi Git package
 
-Install the `v0.2.0` release directly from GitHub:
+Install the `v0.2.1` release directly from GitHub:
 
 ```bash
-pi install git:github.com/henices/pi-diff-view@v0.2.0
+pi install git:github.com/henices/pi-diff-view@v0.2.1
 ```
 
 ### From a source checkout

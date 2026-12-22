@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. Version headings follow Pi's package changelog convention so Pi can show relevant entries after an update.
 
+## [0.2.1] - 2026-12-22
+
+### Changed
+
+- Upgraded the Pi development dependencies to 1.11.0.
+
 ## [0.2.0] - 2026-12-07
 
 ### Fixed
